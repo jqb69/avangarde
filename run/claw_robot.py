@@ -158,15 +158,18 @@ class OpenClawRobot:
         self.redis.ltrim("trade_history", 0, 99)
         logger.info(f"🚀 Trade Executed: {res['pair']} {res['decision']}")
 
-    def decide_from_event(self, event: str, price: float) -> Dict[str, Any]:
+    def decide_from_event(self, event, price: float) -> Dict[str, Any]:
         """
         Same filter → brain path used live.
-        Returns {"side": "buy"|"sell"|"hold", "lots": float} for backtest.
+        Accepts either a raw string or an archive dict {"ts": ..., "text": ...}.
         """
-        if not self.filter.is_relevant(event):
+        # normalize input
+        text = event.get("text") if isinstance(event, dict) else str(event)
+    
+        if not self.filter.is_relevant(text):
             return {"side": "hold", "lots": 0.0}
     
-        raw_res = self.brain.get_decision(event, context=None, is_emergency=False)
+        raw_res = self.brain.get_decision(text, context=None, is_emergency=False)
         res = extract_json(raw_res)
         if not res or res.get("decision") in (None, "HOLD"):
             return {"side": "hold", "lots": 0.0}
