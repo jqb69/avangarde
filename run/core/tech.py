@@ -1,37 +1,48 @@
-from core.tech import tech_score
+# run/core/tech.py
+import pandas as pd
+import numpy as np
 
-def decide_from_event(self, event, price: float, ohlc=None) -> Dict[str, Any]:
-    text = event.get("text") if isinstance(event, dict) else str(event)
+def rsi(series: pd.Series, period: int = 14) -> float:
+    delta = series.diff()
+    gain = delta.clip(lower=0).rolling(period).mean()
+    loss = -delta.clip(upper=0).rolling(period).mean()
+    rs = gain / loss.replace(0, np.nan)
+    return float(100 - (100 / (1 + rs.iloc[-1]))) if not rs.empty else 50.0
 
-    if not self.filter.is_relevant(text):
-        return {"side": "hold", "lots": 0.0}
+def momentum(series: pd.Series, lookback: int = 5) -> float:
+    if len(series) < lookback + 1:
+        return 0.0
+    return float((series.iloc[-1] / series.iloc[-lookback] - 1) * 100)
 
-    # LLM signal
-    raw_res = self.brain.get_decision(text, context=None, is_emergency=False)
-    res = extract_json(raw_res)
-    llm_side = "hold"
-    llm_conf = 0.0
-    if res and res.get("decision") not in (None, "HOLD"):
-        llm_side = "buy" if res["decision"] == "BUY" else "sell" if res["decision"] == "SELL" else "hold"
-        llm_conf = float(res.get("confidence", 0.5))
+def fib_levels(high: float, low: float) -> dict:
+    diff = high - low
+    return {
+        "0.236": high - diff * 0.236,
+        "0.382": high - diff * 0.382,
+        "0.5":   high - diff * 0.5,
+        "0.618": high - diff * 0.618,
+        "0.786": high - diff * 0.786,
+    }
 
-    # Technical overlay (optional)
-    tech = {}
-    if ohlc is not None and not ohlc.empty:
-        tech = tech_score(ohlc, price)
+def tech_score(ohlc: pd.DataFrame, price: float) -> dict:
+    """Return normalized scores in [-1, 1] plus raw values."""
+    close = ohlc["close"]
+    r = rsi(close)
+    m = momentum(close)
+    # simple alpha proxy: recent momentum vs 20-period
+    alpha = m - momentum(close, 20)
 
-    # Simple fusion (tune weights later)
-    score = 0.0
-    if llm_side == "buy":
-        score += llm_conf * 0.6
-    elif llm_side == "sell":
-        score -= llm_conf * 0.6
+    # Fibonacci proximity (last 50 bars)
+    window = close.tail(50)
+    fibs = fib_levels(window.max(), window.min())
+    nearest = min(fibs.values(), key=lambda x: abs(x - price))
+    fib_dist = abs(price - nearest) / price
 
-    if tech:
-        score += tech.get("rsi_score", 0) * 0.2
-        score += np.sign(tech.get("alpha", 0)) * min(abs(tech.get("alpha", 0)) / 5, 1) * 0.1
-        score += tech.get("fib_score", 0) * (0.1 if score > 0 else -0.1)
-
-    side = "buy" if score > 0.25 else "sell" if score < -0.25 else "hold"
-    lots = float(res.get("lots", 0.01)) if res else 0.01
-    return {"side": side, "lots": lots, "score": round(score, 3), "tech": tech}
+    return {
+        "rsi": r,
+        "rsi_score": (50 - r) / 50,          # >0 oversold, <0 overbought
+        "mom": m,
+        "alpha": alpha,
+        "fib_dist": fib_dist,
+        "fib_score": max(0, 1 - fib_dist * 20),  # closer = stronger
+    }
