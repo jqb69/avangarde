@@ -2,6 +2,7 @@
 import yaml
 from pathlib import Path
 
+LABELED_PATH = os.getenv("LABELED_PATH", "/data/labeled.jsonl")
 def load_config():
     # __file__ = /app/utils/config_loader.py → /app/config.yaml
     base_dir = Path(__file__).resolve().parent.parent
