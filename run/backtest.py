@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 from typing import List, Dict, Any, Callable
+from utils.config_loader import LABELED_PATH
 import yfinance as yf
 import pandas as pd
 import time
@@ -204,6 +205,51 @@ def dump_archive(r, hours: int = 24, key: str = "breaking_news_archive") -> List
         for item, score in items
     ]
 
+def label_archive(events, ohlc: pd.DataFrame, horizon: int = 1, threshold: float = 0.005):
+    """
+    Callable label generator.
+    events: list of {"ts": ..., "text": ...}
+    ohlc: DataFrame with DatetimeIndex and 'close' column
+    Returns list of labeled dicts.
+    """
+    labeled = []
+    if ohlc is None or ohlc.empty:
+        return labeled
+
+    ohlc = ohlc.copy()
+    ohlc.index = pd.to_datetime(ohlc.index).tz_localize(None)
+
+    for ev in events:
+        try:
+            ts = pd.to_datetime(ev["ts"]).tz_localize(None)
+            now_loc = ohlc.index.get_indexer([ts], method="pad")[0]
+            later_loc = now_loc + horizon
+            if later_loc >= len(ohlc) or now_loc < 0:
+                continue
+            price_now = float(ohlc["close"].iloc[now_loc])
+            price_later = float(ohlc["close"].iloc[later_loc])
+            ret = (price_later - price_now) / price_now
+            label = "BUY" if ret > threshold else "SELL" if ret < -threshold else "HOLD"
+            labeled.append({
+                "text": ev.get("text", ""),
+                "return": ret,
+                "label": label,
+                "ts": str(ts),
+            })
+        except Exception:
+            continue
+    return labeled
+
+
+def dump_labeled(events, ohlc: pd.DataFrame, out_path: str = None):
+    """Generate labels and write to file. Path comes from config if not given."""
+    path = out_path or LABELED_PATH
+    labeled = label_archive(events, ohlc)
+    with open(path, "w") as f:
+        f.write("\n".join(json.dumps(x) for x in labeled))
+    return len(labeled), path
+
+  
 def run(
     ohlc_path: str,
     events_path: str = None,
