@@ -188,11 +188,11 @@ class OpenClawRobot:
             score -= llm_conf * 0.6
     
         if tech:
-            score += tech.get("rsi_score", 0) * 0.2
+            score += tech.get("rsi_score", 0) * 0.3
             score += np.sign(tech.get("alpha", 0)) * min(abs(tech.get("alpha", 0)) / 5, 1) * 0.1
             score += tech.get("fib_score", 0) * (0.1 if score > 0 else -0.1)
     
-        side = "buy" if score > 0.25 else "sell" if score < -0.25 else "hold"
+        side = "buy" if score > 0.15 else "sell" if score < -0.15 else "hold"
         lots = float(res.get("lots", 0.01)) if res else 0.01
         return {"side": side, "lots": lots, "score": round(score, 3), "tech": tech}
 
