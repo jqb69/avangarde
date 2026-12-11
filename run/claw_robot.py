@@ -6,6 +6,7 @@ import json
 import random
 from typing import Dict, Any
 import time
+import numpy as np
 import newsfeeder
 
 # Core Pipeline Imports
