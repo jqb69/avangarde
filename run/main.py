@@ -119,6 +119,38 @@ def run_backtest_endpoint():
         )
 
     return jsonify(result)
+  
+@app.route("/train-scorer", methods=["POST"])
+def train_scorer_route():
+    try:
+        data = request.get_json(silent=True) or {}
+        ohlc_path = data.get("ohlc_path")
+
+        if not ohlc_path:
+            return jsonify({
+                "status": "error",
+                "msg": "ohlc_path required in JSON body"
+            }), 400
+
+        events = backtest.dump_archive(r, hours=24 * 30)
+        if not events:
+            return jsonify({"status": "error", "msg": "no events in archive"}), 400
+
+        ohlc = backtest.load_ohlc(ohlc_path)
+        if ohlc is None or ohlc.empty:
+            return jsonify({
+                "status": "error",
+                "msg": f"failed to load OHLC from {ohlc_path}"
+            }), 400
+
+        result = backtest.train_scorer(events, ohlc, APP_CONFIG)
+        return jsonify({"status": "ok", **result}), 200
+
+    except FileNotFoundError as e:
+        return jsonify({"status": "error", "msg": f"file not found: {e}"}), 400
+    except Exception as e:
+        logger.exception("train-scorer failed")
+        return jsonify({"status": "error", "msg": str(e)}), 500
 
 # --- CONCURRENCY MANAGEMENT ---
 
