@@ -8,7 +8,9 @@ from typing import Dict, Any
 import time
 import numpy as np
 import newsfeeder
+import joblib
 
+from train_scorer import get_embedding
 # Core Pipeline Imports
 from core.filter import NewsFilter
 from core.llm_router import LLMRouter
@@ -43,6 +45,10 @@ class OpenClawRobot:
         self._last_news_at = time.monotonic() - NEWS_INTERVAL
         # 3. Setup Internal Logic
         self._init_lua_scripts()
+        try:
+            SCORER = joblib.load("/data/scorer.joblib")
+        except Exception:
+            SCORER = None
 
     def _init_lua_scripts(self):
         """Define and register the Fresh-First priority logic."""
@@ -191,6 +197,13 @@ class OpenClawRobot:
             score += tech.get("rsi_score", 0) * 0.3
             score += np.sign(tech.get("alpha", 0)) * min(abs(tech.get("alpha", 0)) / 5, 1) * 0.1
             score += tech.get("fib_score", 0) * (0.1 if score > 0 else -0.1)
+
+        if SCORER is not None:
+            emb = get_embedding(text, self.config)
+            if emb:
+                ml_prob = SCORER.predict_proba([emb])[0]
+                # blend: shift score by how much the model leans BUY vs not
+                score += (ml_prob[1] - 0.5) * 0.4
     
         side = "buy" if score > 0.15 else "sell" if score < -0.15 else "hold"
         lots = float(res.get("lots", 0.01)) if res else 0.01
