@@ -4,14 +4,18 @@ backtest.py — offline decision accuracy + simple PnL replay.
 Callable from main.py or Hermes. No MT5, no Redis, no standalone main.
 """
 import json
+import yfinance as yf
+import pandas as pd
+import time
+import joblib
+import numpy as np
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 from typing import List, Dict, Any, Callable
 from utils.config_loader import LABELED_PATH
-import yfinance as yf
-import pandas as pd
-import time
+from sklearn.linear_model import LogisticRegression
+from train_scorer import prepare_xy 
 
 def _yahoo_url_to_df(url: str) -> pd.DataFrame:
     """Download OHLC from Yahoo history URL into a DataFrame (no file)."""
@@ -249,6 +253,22 @@ def dump_labeled(events, ohlc: pd.DataFrame, out_path: str = None):
         f.write("\n".join(json.dumps(x) for x in labeled))
     return len(labeled), path
 
+def train_scorer(events, ohlc, config, out_path: str = "/data/scorer.joblib",
+                 threshold: float = 0.005):
+    """
+    Full training cycle.
+    Called from main.py the same way the old test-dump was.
+    """
+    labeled = label_archive(events, ohlc, threshold=threshold)
+    X, y = prepare_xy(labeled, config)        # ← uses the API
+
+    if len(X) < 10:
+        raise RuntimeError(f"Not enough embeddings ({len(X)}) to train")
+
+    clf = LogisticRegression(max_iter=1000)
+    clf.fit(np.array(X), np.array(y))
+    joblib.dump(clf, out_path)
+    return {"samples": len(X), "path": out_path}
   
 def run(
     ohlc_path: str,
