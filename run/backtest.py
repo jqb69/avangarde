@@ -260,10 +260,10 @@ def train_scorer(events, ohlc, config, out_path: str = "/data/scorer.joblib",
     Called from main.py the same way the old test-dump was.
     """
     labeled = label_archive(events, ohlc, threshold=threshold)
-    X, y = prepare_xy(labeled, config)        # ← uses the API
-
+    X, y = prepare_xy(labeled, config)
     if len(X) < 10:
-        raise RuntimeError(f"Not enough embeddings ({len(X)}) to train")
+        print(f"WARNING: only {len(X)} embeddings — skipping train")
+        return {"samples": len(X), "path": None, "error": "not enough embeddings"}
 
     clf = LogisticRegression(max_iter=1000)
     clf.fit(np.array(X), np.array(y))
