@@ -3,22 +3,44 @@
 Actual training lives in backtest.py and is called from main.py
 the same way /test-dump was."""
 import requests
+import os
+
 
 def get_embedding(text: str, config: dict) -> list:
-    # Prefer the same env var Mikie uses
+    key = os.getenv("NEMOTRON_KEY")
+    if key:
+        try:
+            r = requests.post(
+                "https://openrouter.ai/api/v1/embeddings",
+                headers={"Authorization": f"Bearer {key}"},
+                json={
+                    "model": "nvidia/nemotron-3.5-embed-1b:free",
+                    "input": (text or "")[:2000],
+                },
+                timeout=20,
+            )
+            r.raise_for_status()
+            data = r.json().get("data") or []
+            if data and data[0].get("embedding"):
+                return data[0]["embedding"]
+        except Exception as e:
+            print(f"[nemotron-embed] failed: {e}")
+    return get_ollama_embedding(text, config)
+
+
+def get_ollama_embedding(text: str, config: dict) -> list:
     base = (
         os.getenv("OLLAMA_BASE_URL")
         or config.get("llm", {}).get("ollama", {}).get("base_url")
         or "http://127.0.0.1:11434"
     ).rstrip("/")
-    # strip /v1 if present — embeddings live at /api/embeddings
     if base.endswith("/v1"):
         base = base[:-3]
     url = f"{base}/api/embeddings"
     model = (
-        os.getenv("OLLAMA_MODEL")
-        or config.get("llm", {}).get("ollama", {}).get("model")
-        or "qwen2.5:7b"
+        os.getenv("OLLAMA_EMBED_MODEL")
+        or config.get("llm", {}).get("ollama", {}).get("embed_model")
+        or "nomic-embed-text"
     )
     try:
         r = requests.post(
@@ -27,10 +49,14 @@ def get_embedding(text: str, config: dict) -> list:
             timeout=15,
         )
         r.raise_for_status()
-        return r.json().get("embedding") or []
+        emb = r.json().get("embedding") or []
+        if not emb:
+            print(f"[embed] empty vector from {model}")
+        return emb
     except Exception as e:
         print(f"[embed] failed: {e} | url={url}")
         return []
+
 
 def prepare_xy(labeled, config):
     """Turn labeled rows into (X, y) using get_embedding. Called by backtest."""
