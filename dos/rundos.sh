@@ -38,6 +38,7 @@ load_env() {
         echo "TG_API_HASH=${TG_API_HASH}"
         echo "DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY:-}"
         echo "KIMI_API_KEY=${KIMI_API_KEY:-}"
+        echo "NEMOTRON_KEY=${NEMOTRON_KEY:-}"
         echo "GH_TOKEN=${CLEAN_TOKEN}"
         echo "GH_ACTOR=${GH_ACTOR}"
         echo "IMAGE_NAME=${IMAGE_NAME}"
@@ -68,6 +69,7 @@ check_required_env() {
     require_nonempty TG_API_HASH
     require_nonempty DEEPSEEK_API_KEY
     require_nonempty KIMI_API_KEY
+    require_nonempty NEMOTRON_KEY
     # optional:
     # require_nonempty KIMI_API_KEY
 
