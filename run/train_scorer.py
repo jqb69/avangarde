@@ -14,7 +14,7 @@ def get_embedding(text: str, config: dict) -> list:
                 "https://openrouter.ai/api/v1/embeddings",
                 headers={"Authorization": f"Bearer {key}"},
                 json={
-                    "model": "nvidia/nemotron-3.5-embed-1b:free",
+                    "model": "nvidia/nemotron-3.5-embed-8b:free",
                     "input": (text or "")[:2000],
                 },
                 timeout=20,
@@ -24,7 +24,10 @@ def get_embedding(text: str, config: dict) -> list:
             if data and data[0].get("embedding"):
                 return data[0]["embedding"]
         except Exception as e:
-            print(f"[nemotron-embed] failed: {e}")
+            body = getattr(e, "response", None)
+            body_text = body.text[:300] if body is not None else ""
+            print(f"[nemotron-embed] failed: {e} | body={body_text}")
+
     return get_ollama_embedding(text, config)
 
 
