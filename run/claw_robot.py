@@ -46,9 +46,9 @@ class OpenClawRobot:
         # 3. Setup Internal Logic
         self._init_lua_scripts()
         try:
-            SCORER = joblib.load("/data/scorer.joblib")
+            self.scorer = joblib.load("/data/scorer.joblib")
         except Exception:
-            SCORER = None
+            self.scorer = None
 
     def _init_lua_scripts(self):
         """Define and register the Fresh-First priority logic."""
@@ -198,10 +198,10 @@ class OpenClawRobot:
             score += np.sign(tech.get("alpha", 0)) * min(abs(tech.get("alpha", 0)) / 5, 1) * 0.1
             score += tech.get("fib_score", 0) * (0.1 if score > 0 else -0.1)
 
-        if SCORER is not None:
+        if self.scorer is not None:
             emb = get_embedding(text, self.config)
             if emb:
-                ml_prob = SCORER.predict_proba([emb])[0]
+                ml_prob = self.scorer.predict_proba([emb])[0]
                 # blend: shift score by how much the model leans BUY vs not
                 score += (ml_prob[1] - 0.5) * 0.4
     
