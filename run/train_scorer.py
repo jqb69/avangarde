@@ -5,29 +5,35 @@ the same way /test-dump was."""
 import requests
 import os
 
+EMBED_MODELS = [
+    "nvidia/nemotron-3.5-embed-8b:free",
+    "nvidia/nemotron-3.5-embed-1b:free",
+]
+
 
 def get_embedding(text: str, config: dict) -> list:
     key = os.getenv("NEMOTRON_KEY")
     if key:
-        try:
-            r = requests.post(
-                "https://openrouter.ai/api/v1/embeddings",
-                headers={"Authorization": f"Bearer {key}"},
-                json={
-                    "model": "nvidia/nemotron-3.5-embed-8b:free",
-                    "input": (text or "")[:2000],
-                },
-                timeout=20,
-            )
-            r.raise_for_status()
-            data = r.json().get("data") or []
-            if data and data[0].get("embedding"):
-                return data[0]["embedding"]
-        except Exception as e:
-            body = getattr(e, "response", None)
-            body_text = body.text[:300] if body is not None else ""
-            print(f"[nemotron-embed] failed: {e} | body={body_text}")
-
+        for model in EMBED_MODELS:
+            try:
+                r = requests.post(
+                    "https://openrouter.ai/api/v1/embeddings",
+                    headers={"Authorization": f"Bearer {key}"},
+                    json={
+                        "model": model,
+                        "input": (text or "")[:2000],
+                    },
+                    timeout=25,
+                )
+                r.raise_for_status()
+                data = r.json().get("data") or []
+                if data and data[0].get("embedding"):
+                    return data[0]["embedding"]
+            except Exception as e:
+                body = ""
+                if hasattr(e, "response") and e.response is not None:
+                    body = e.response.text[:200]
+                print(f"[nemotron-embed] {model} failed: {e} | body={body}")
     return get_ollama_embedding(text, config)
 
 
