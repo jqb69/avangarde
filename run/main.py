@@ -16,13 +16,14 @@ from utils.vault import Vault
 from claw_robot import OpenClawRobot
 import logging
 import backtest
+import request
 
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     force=True,          # override any earlier config
 )
-
+logger = logging.getLogger("avangarde.main")
 # 1. Initialization & Config
 REDIS_HOST = Vault.get("REDIS_HOST", "127.0.0.1") if hasattr(Vault, 'get') else "localhost" # Fallback if Vault isn't fully configured for host yet
 TG_API_ID = int(Vault.get("TG_ID"))
